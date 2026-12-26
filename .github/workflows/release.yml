@@ -1,0 +1,74 @@
+name: Publish Official GitHub Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Build workflow run ID containing FreqOut-macOS-Universal-AU-VST3'
+        required: true
+        type: string
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified macOS Universal build artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p release_pkg/FreqOut-${{ inputs.tag }}-macOS-Universal
+          gh run download "${{ inputs.run_id }}" \
+            -R "${{ github.repository }}" \
+            -n FreqOut-macOS-Universal-AU-VST3 \
+            -D "release_pkg/FreqOut-${{ inputs.tag }}-macOS-Universal"
+
+      - name: Package macOS Universal ZIP (preserving bundle permissions)
+        run: |
+          BASE="release_pkg/FreqOut-${{ inputs.tag }}-macOS-Universal"
+          chmod +x "${BASE}/Install_FreqOut_macOS.command" \
+                   "${BASE}/FreqOut.app/Contents/MacOS/FreqOut" \
+                   "${BASE}/FreqOut.component/Contents/MacOS/FreqOut" \
+                   "${BASE}/FreqOut.vst3/Contents/MacOS/FreqOut"
+          cd release_pkg
+          zip -ry "../FreqOut-${{ inputs.tag }}-macOS-Universal-AU-VST3.zip" "FreqOut-${{ inputs.tag }}-macOS-Universal"
+          ls -lh "../FreqOut-${{ inputs.tag }}-macOS-Universal-AU-VST3.zip"
+
+      - name: Create Official GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ASSET="FreqOut-${{ inputs.tag }}-macOS-Universal-AU-VST3.zip"
+          gh release create "${{ inputs.tag }}" "${ASSET}" \
+            -R "${{ github.repository }}" \
+            --target main \
+            --latest \
+            --title "FreqOut ${{ inputs.tag }} — macOS Universal (AU / VST3 / Standalone)" \
+            --notes "## FreqOut ${{ inputs.tag }} — Natural Feedback Creator (macOS Universal)
+
+          Zero-latency real-time guitar feedback audio plugin modeled after the **DigiTech FreqOut Natural Feedback Creator**, compiled as a **macOS Universal Binary (Apple Silicon arm64 + Intel x86_64)** and validated with Apple's \`auval\`.
+
+          ### Included in \`${ASSET}\`
+          - **\`FreqOut.component\`** — Audio Unit (AU) for Logic Pro, MainStage, GarageBand (\`auval -v aumf Fq01 FrqO\` passed)
+          - **\`FreqOut.vst3\`** — VST3 for Ableton Live, Reaper, Cubase, Studio One, amp-sim hosts
+          - **\`FreqOut.app\`** — Standalone app
+          - **\`Install_FreqOut_macOS.command\`** — One-click macOS installer
+
+          ### Quick Install on macOS
+          1. Download and unzip **\`${ASSET}\`** below.
+          2. Open the unzipped folder and **Right-click → Open** on **\`Install_FreqOut_macOS.command\`** (or run \`bash Install_FreqOut_macOS.command\` in Terminal).
+          3. Restart your DAW and insert **FreqOut** at the **start of your guitar chain** (before overdrive/amp sims).
+
+          ### Highlights
+          - **0-sample dry latency** for real-time live guitar playing
+          - **All 7 feedback modes**: \`SUB\`, \`1ST\`, \`2ND\`, \`3RD\`, \`5TH\`, \`NAT LOW\`, \`NAT HI\`
+          - Smooth **string bend & vibrato** tracking + 2-voice crossfading between notes
+          - **7-segment ONSET LED ladder**, \`GAIN\`, \`ONSET\`, \`DRY\`, and \`MOMENTARY\` controls + **MIDI CC64** sustain pedal triggering"
