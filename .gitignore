@@ -1,0 +1,8 @@
+build/
+build-macos/
+dist/
+.DS_Store
+*.user
+CMakeUserPresets.json
+.idea/
+.vscode/

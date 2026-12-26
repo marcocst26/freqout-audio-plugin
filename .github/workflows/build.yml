@@ -1,0 +1,50 @@
+name: Build FreqOut Audio Plugin (macOS Universal)
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake (Universal arm64 + x86_64)
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="11.0"
+
+      - name: Build AU, VST3, Standalone & DSP Tests
+        run: cmake --build build --config Release --parallel
+
+      - name: Run DSP Unit Tests & Real-Time Benchmark
+        run: ./build/FreqOutDspTests
+
+      - name: Sign & Validate Audio Unit (auval)
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components ~/Library/Audio/Plug-Ins/VST3
+          cp -R build/FreqOut_artefacts/Release/AU/FreqOut.component ~/Library/Audio/Plug-Ins/Components/
+          cp -R build/FreqOut_artefacts/Release/VST3/FreqOut.vst3 ~/Library/Audio/Plug-Ins/VST3/
+          codesign --force --deep --sign - ~/Library/Audio/Plug-Ins/Components/FreqOut.component
+          codesign --force --deep --sign - ~/Library/Audio/Plug-Ins/VST3/FreqOut.vst3
+          codesign --force --deep --sign - build/FreqOut_artefacts/Release/Standalone/FreqOut.app
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          auval -v aumf Fq01 FrqO
+
+      - name: Package macOS Universal Artifacts + One-Click Installer
+        run: |
+          mkdir -p dist
+          cp -R ~/Library/Audio/Plug-Ins/Components/FreqOut.component dist/
+          cp -R ~/Library/Audio/Plug-Ins/VST3/FreqOut.vst3 dist/
+          cp -R build/FreqOut_artefacts/Release/Standalone/FreqOut.app dist/
+          cp scripts/install_prebuilt_macos.sh dist/Install_FreqOut_macOS.command
+          chmod +x dist/Install_FreqOut_macOS.command
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FreqOut-macOS-Universal-AU-VST3
+          path: dist/
